@@ -70,33 +70,35 @@ export default createBadgenHandler({
   }
 })
 
-// https://developer.github.com/v3/repos/statuses/#get-the-combined-status-for-a-specific-ref
-const statesColor = {
+const checkStateColors: Record<ReturnType<typeof combineCheckRuns>, string> = {
   pending: 'orange',
   success: 'green',
   failure: 'red',
-  error: 'red',
+  timed_out: 'blue',
+  action_required: 'blue',
   unknown: 'grey'
 }
 
-// https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
-function combined (states: Array<any>, stateKey: string = 'state') {
-  if (states.length === 0) return 'unknown'
+type CheckRun = {
+  status?: string
+  conclusion?: string | null
+}
 
-  if (states.find(x => x[stateKey] === 'failure')) return 'failure'
-  if (states.find(x => x[stateKey] === 'timed_out')) return 'timed_out'
-  if (states.find(x => x[stateKey] === 'action_required')) return 'action_required'
+const pendingCheckStatuses = ['expected', 'in_progress', 'pending', 'queued', 'requested', 'waiting']
+const successfulCheckConclusions = ['success', 'neutral', 'cancelled', 'skipped']
 
-  const succeeded = states
-    .filter(x => x[stateKey] !== 'neutral')
-    .filter(x => x[stateKey] !== 'cancelled')
-    .filter(x => x[stateKey] !== 'skipped')
-    .every(x => x[stateKey] === 'success')
+function combineCheckRuns (runs: CheckRun[]) {
+  if (runs.length === 0) return 'unknown'
 
-  if (succeeded) return 'success'
+  if (runs.some(run => run.conclusion === 'failure')) return 'failure'
+  if (runs.some(run => run.conclusion === 'timed_out')) return 'timed_out'
+  if (runs.some(run => run.conclusion === 'action_required')) return 'action_required'
 
-  // this shouldn't happen, but in case it happens
-  throw new Error(`Unknown states: ${states.map(x => x[stateKey]).join()}`)
+  // Unfinished runs may have no conclusion, so use their lifecycle status.
+  if (runs.some(({ status, conclusion }) => !conclusion && pendingCheckStatuses.includes(status ?? ''))) return 'pending'
+  if (runs.every(({ conclusion }) => successfulCheckConclusions.includes(conclusion ?? ''))) return 'success'
+
+  return 'unknown'
 }
 
 async function checks ({owner, repo, ref, check_name}: PathArgs) {
@@ -107,28 +109,15 @@ async function checks ({owner, repo, ref, check_name}: PathArgs) {
 
   const queryUrl = `repos/${owner}/${repo}/commits/${ref}/check-runs`
   const searchParams = { check_name }
-  const resp = await restGithub(queryUrl, searchParams)
+  const resp = await restGithub<{ check_runs: CheckRun[] }>(queryUrl, searchParams)
+  const runs = resp?.check_runs
+  const hasCheckRuns = Array.isArray(runs)
+  const state = hasCheckRuns ? combineCheckRuns(runs) : 'unknown'
 
-  // console.log('check_runs', searchParams, resp.check_runs.length, resp.check_runs)
-
-  let state = resp.check_runs
-
-  if (Array.isArray(state)) {
-    state = combined(state, 'conclusion')
-  }
-
-  if (state) {
-    return {
-      subject: check_name || 'checks',
-      status: state,
-      color: statesColor[state]
-    }
-  } else {
-    return {
-      subject: 'checks',
-      status: 'unknown',
-      color: 'grey'
-    }
+  return {
+    subject: (hasCheckRuns && check_name) || 'checks',
+    status: state,
+    color: checkStateColors[state]
   }
 }
 

@@ -7,7 +7,7 @@
   "scripts": {
     "postinstall": "tsx tools/gen-examples.ts",
     "lint": "oxlint .",
-    "test": "node --import tsx --test test/badge-cache-control.test.ts",
+    "test": "node --import tsx --test test/*.test.ts",
     "build": "npm run postinstall && next build",
     "dev": "next dev",
     "start": "next start"
