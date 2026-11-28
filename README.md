@@ -120,6 +120,7 @@ Supported environment variables for managing a Badgen instance.
 - `GITHUB_API_GRAPHQL` - Custom Github GraphQL API endpoint. e.g., `https://github.mycompany.com/api/graphql`
 - `NPM_REGISTRY` - Custom NPM registry endpoint.  Default: `https://registry.npmjs.org`
 - `SENTRY_DSN` - Sentry Error Monitoring Data Source Name.
+- `SENTRY_AUTH_TOKEN` - Build-time Sentry organization auth token for uploading source maps. Set it as a secret in Vercel for each deployment environment where source maps should be uploaded; do not expose it to the browser. The token needs the `org:ci` scope (and `org:read` if release management requires it). Check build logs for the upload result.
 - `GA_MEASUREMENT_ID` - Google Analytics Measurement ID.
 - `DOCKER_AUTHENTICATION_API` - Custom docker authentication endpoint. Default: `https://auth.docker.io/`
 - `DOCKER_REGISTRY_API` - Custom docker registry endpoint. Default: `https://registry.hub.docker.com/`

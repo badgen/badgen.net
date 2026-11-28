@@ -24,18 +24,10 @@ const nextConfig = {
 }
 
 
-const sentryWebpackPluginOptions = {
-  // Additional config options for the Sentry Webpack plugin. Keep in mind that
-  // the following options are set automatically, and overriding them is not
-  // recommended:
-  //   release, url, org, project, authToken, configFile, stripPrefix,
-  //   urlPrefix, include, ignore
-
-  silent: true, // Suppresses all logs
-  dryRun: process.env.VERCEL_ENV !== "production"
-
-  // For all available options, see:
-  // https://github.com/getsentry/sentry-webpack-plugin#options.
-}
-
-module.exports = withSentryConfig(nextConfig, sentryWebpackPluginOptions)
+module.exports = withSentryConfig(nextConfig, {
+  org: 'badgen',
+  project: 'badgen-net',
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  // Keep upload diagnostics visible in deployment logs.
+  silent: !process.env.CI && !process.env.VERCEL,
+})
