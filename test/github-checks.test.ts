@@ -3,7 +3,6 @@ import test from 'node:test'
 
 import type { NextApiRequest, NextApiResponse } from 'next'
 
-import got from '../libs/got'
 import github from '../pages/api/github'
 
 test('GitHub checks badges aggregate check run statuses and conclusions', async t => {
@@ -42,14 +41,14 @@ test('GitHub checks badges aggregate check run statuses and conclusions', async 
 
   for (const [name, checkRuns, status, color] of cases) {
     await t.test(name, async t => {
-      const get = t.mock.method(got, 'get', (path: string) => {
-        assert.equal(path, 'repos/octocat/hello-world/commits/main/check-runs')
-        return { json: async () => ({ check_runs: checkRuns }) }
+      const fetch = t.mock.method(globalThis, 'fetch', async (input) => {
+        assert.equal(new URL(String(input)).pathname, '/repos/octocat/hello-world/commits/main/check-runs')
+        return Response.json({ check_runs: checkRuns })
       })
 
       const badge = await handler(args, req, res)
       assert.deepEqual(badge, { subject: 'checks', status, color })
-      assert.equal(get.mock.callCount(), 1)
+      assert.equal(fetch.mock.callCount(), 1)
     })
   }
 })
