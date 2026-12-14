@@ -3,6 +3,7 @@ import { formatDistanceToNow } from 'date-fns/formatDistanceToNow'
 import { requestJson, requestText } from 'libs/http'
 import { restGithub, queryGithub } from 'libs/github'
 import { createBadgenHandler, PathArgs, BadgenError } from 'libs/create-badgen-handler-next'
+import { encodeGitRef, encodePathSegment, repositoryPath } from 'libs/upstream-path'
 import { coverageColor, millify, version } from 'libs/utils'
 
 type DependentsType = 'REPOSITORY' | 'PACKAGE'
@@ -103,12 +104,13 @@ function combineCheckRuns (runs: CheckRun[]) {
 }
 
 async function checks ({owner, repo, ref, check_name}: PathArgs) {
+  const path = repositoryPath(owner, repo)
   if (!ref) {
-    const resp = await restGithub(`repos/${owner}/${repo}`)
+    const resp = await restGithub(path)
     ref = resp!.default_branch
   }
 
-  const queryUrl = `repos/${owner}/${repo}/commits/${ref}/check-runs`
+  const queryUrl = `${path}/commits/${encodeGitRef(ref)}/check-runs`
   const searchParams = { check_name }
   const resp = await restGithub<{ check_runs: CheckRun[] }>(queryUrl, searchParams)
   const runs = resp?.check_runs
@@ -123,7 +125,8 @@ async function checks ({owner, repo, ref, check_name}: PathArgs) {
 }
 
 async function release ({ owner, repo, channel }: PathArgs) {
-  const releases = await restGithub(`repos/${owner}/${repo}/releases`)
+  const path = `${repositoryPath(owner, repo)}/releases`
+  const releases = await restGithub(path)
 
   if (!releases || !releases.length) {
     return {
@@ -139,7 +142,7 @@ async function release ({ owner, repo, channel }: PathArgs) {
   switch (channel) {
     case 'latest':
       try {
-        const latestRelease = await restGithub(`repos/${owner}/${repo}/releases/latest`)
+        const latestRelease = await restGithub(`${path}/latest`)
         return {
           subject: 'release',
           status: version(latestRelease.name || latestRelease.tag_name),
@@ -168,7 +171,7 @@ async function release ({ owner, repo, channel }: PathArgs) {
 }
 
 async function contributors ({ owner, repo }: PathArgs) {
-  const contributors = await restGithub(`repos/${owner}/${repo}/contributors`)
+  const contributors = await restGithub(`${repositoryPath(owner, repo)}/contributors`)
 
   return {
     subject: 'contributors',
@@ -178,13 +181,14 @@ async function contributors ({ owner, repo }: PathArgs) {
 }
 
 async function meta ({ owner, repo }: PathArgs): Promise<any> {
-  const meta = await requestJson(`https://api.github.com/repos/${owner}/${repo}`)
+  const meta = await requestJson(`https://api.github.com/${repositoryPath(owner, repo)}`)
   return meta
 }
 
 async function downloads ({ owner, repo, tag }: PathArgs) {
+  const path = `${repositoryPath(owner, repo)}/releases`
   if (tag === 'total' || tag === 'all') {
-    const releases = await restGithub(`repos/${owner}/${repo}/releases`, {
+    const releases = await restGithub(path, {
       per_page: '30'
     })
 
@@ -208,8 +212,8 @@ async function downloads ({ owner, repo, tag }: PathArgs) {
     }
   }
 
-  const releaseSelection = tag ? `tags/${tag}` : 'latest'
-  const release = await restGithub(`repos/${owner}/${repo}/releases/${releaseSelection}`)
+  const releaseSelection = tag ? `tags/${encodeGitRef(tag)}` : 'latest'
+  const release = await restGithub(`${path}/${releaseSelection}`)
 
   if (!release || !release.assets || !release.assets.length) {
     return {
@@ -231,7 +235,10 @@ async function downloads ({ owner, repo, tag }: PathArgs) {
 }
 
 async function milestones ({ owner, repo, milestone_number }: PathArgs) {
-  const milestone = await restGithub(`repos/${owner}/${repo}/milestones/${milestone_number}`)
+  if (!/^\d+$/.test(milestone_number)) {
+    throw new BadgenError({ status: 'invalid milestone number', code: 400 })
+  }
+  const milestone = await restGithub(`${repositoryPath(owner, repo)}/milestones/${milestone_number}`)
 
   if (!milestone) {
     return {
@@ -254,7 +261,7 @@ async function milestones ({ owner, repo, milestone_number }: PathArgs) {
 
 async function dependabotStatus({ owner, repo }: PathArgs) {
   // Since there is no API to get dependabot status, for now check if file exists
-  const {status, color} = await restGithub(`repos/${owner}/${repo}/contents/.github/dependabot.yml`)
+  const {status, color} = await restGithub(`${repositoryPath(owner, repo)}/contents/.github/dependabot.yml`)
     .then(result => {
       return {
         status: 'Active',
@@ -504,7 +511,7 @@ function dependents (type: DependentsType) {
     const subject = type === 'PACKAGE' ? 'pkg dependents' : 'repo dependents'
     const keyword = type === 'PACKAGE' ? 'Packages' : 'Repositories'
 
-    const html = await requestText(`https://github.com/${owner}/${repo}/network/dependents`)
+    const html = await requestText(`https://github.com/${encodePathSegment(owner)}/${encodePathSegment(repo)}/network/dependents`)
     const reDependents = new RegExp(`svg>\\s*[\\d,]+\\s*${keyword}`, 'g')
     const countText = html.match(reDependents)?.[0].replace(/[^\d]/g, '')
     const count = Number(countText)
