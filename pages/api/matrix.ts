@@ -1,7 +1,7 @@
 import type { RequestOptions } from '../../libs/http'
 import { requestJson } from '../../libs/http'
 import { millify } from '../../libs/utils'
-import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
+import { BadgenError, createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
 const BRAND_COLOR = 'black'
 
@@ -43,7 +43,7 @@ async function handler ({ room, server = 'matrix.org' }: PathArgs) {
 
 async function fetchMembersCount(roomName: string, server: string) {
   const homeserver = await getHomeserver(server)
-  const requestOptions = { baseUrl: `${homeserver}/_matrix/client/r0` }
+  const requestOptions = { baseUrl: `${homeserver.replace(/\/$/, '')}/_matrix/client/r0` }
   const roomAlias = `#${roomName}:${server}`
   const room = await findPublicRoom(requestOptions, roomAlias)
   return room?.num_joined_members
@@ -53,7 +53,11 @@ async function fetchMembersCount(roomName: string, server: string) {
 async function getHomeserver(server: string) {
   const endpoint = `https://${server}/.well-known/matrix/client`
   const { 'm.homeserver': homeserver } = await requestJson<any>(endpoint)
-  return homeserver?.base_url
+  if (typeof homeserver?.base_url === 'string' && URL.canParse(homeserver.base_url)) {
+    const url = new URL(homeserver.base_url)
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash) return url.href
+  }
+  throw new BadgenError({ status: 'invalid homeserver', code: 502 })
 }
 
 // https://matrix.org/docs/spec/client_server/latest#get-matrix-client-r0-publicrooms

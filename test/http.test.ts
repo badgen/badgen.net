@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
+import { promises as dns } from 'node:dns'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { gzipSync } from 'node:zlib'
 import test from 'node:test'
-import { HTTPError, request, requestJson, requestText } from '../libs/http'
+import { HTTPError, request as fetchResponse, requestJson as fetchJson, requestText as fetchText } from '../libs/http'
+import type { RequestOptions } from '../libs/http'
+import { UpstreamPolicyError } from '../libs/public-upstream'
 
 test('upstream requests preserve payloads, URL prefixes and HTTP policy with native fetch', async t => {
   const seen: { url: string, method?: string, headers: Record<string, any>, body: string }[] = []
@@ -41,6 +44,9 @@ test('upstream requests preserve payloads, URL prefixes and HTTP policy with nat
   await once(upstream, 'listening')
   t.after(() => { upstream.closeAllConnections(); upstream.close() })
   const base = `http://127.0.0.1:${(upstream.address() as { port: number }).port}`
+  const request = (url: string, options?: RequestOptions) => fetchResponse(url, { ...options, trustedOrigin: base })
+  const requestJson = (url: string, options?: RequestOptions) => fetchJson(url, { ...options, trustedOrigin: base })
+  const requestText = (url: string, options?: RequestOptions) => fetchText(url, { ...options, trustedOrigin: base })
 
   await t.test('nested prefixes and encoded paths retain their meaning', async () => {
     for (const suffix of ['', '/']) {
@@ -79,7 +85,6 @@ test('upstream requests preserve payloads, URL prefixes and HTTP policy with nat
     const response = await request(`${base}/redirect`)
     assert.ok(response instanceof Response)
     assert.equal(response.status, 200)
-    assert.equal(response.redirected, true)
     assert.equal(response.url, `${base}/destination`)
     assert.equal(response.headers.get('x-total'), '42')
     assert.deepEqual(await response.json(), { ok: true })
@@ -122,4 +127,53 @@ test('upstream requests preserve payloads, URL prefixes and HTTP policy with nat
   await t.test('compressed text is decoded by the native transport', async () => {
     assert.equal(await requestText(`${base}/gzip`), 'badge 徽章')
   })
+})
+
+test('public upstreams reject non-public addresses and mixed DNS answers', async t => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '100.64.0.1', '169.254.169.254', '168.63.129.16', '[::1]', '[::ffff:127.0.0.1]', '[fc00::1]']) {
+    await assert.rejects(fetchResponse(`https://${ip}/`), UpstreamPolicyError)
+  }
+  await assert.rejects(fetchResponse('http://example.invalid/'), UpstreamPolicyError)
+  await assert.rejects(fetchResponse('https://user@example.invalid/'), UpstreamPolicyError)
+
+  const lookup = t.mock.method(dns, 'lookup', async () => [
+    { address: '1.1.1.1', family: 4 }, { address: '127.0.0.1', family: 4 },
+  ])
+  await assert.rejects(fetchResponse('https://mixed.example.invalid/'), { message: 'Upstream DNS addresses must be public' })
+  assert.equal(lookup.mock.callCount(), 1)
+})
+
+test('redirects retain the outbound policy and drop credentials when origins change', async t => {
+  const locations = ['https://cdn.example.invalid/content', 'https://127.0.0.1/']
+  const network = t.mock.method(globalThis, 'fetch', async (_url: URL, init: RequestInit) => {
+    assert.equal(init.redirect, 'manual')
+    return Response.redirect(locations.shift()!)
+  })
+  await assert.rejects(fetchResponse('https://service.example.invalid/', {
+    headers: { authorization: 'Bearer test-token', cookie: 'test-cookie' },
+  }), UpstreamPolicyError)
+  const [initial, redirected] = network.mock.calls.map(call => new Headers(call.arguments[1].headers))
+  assert.equal(network.mock.callCount(), 2)
+  assert.equal(initial.get('authorization'), 'Bearer test-token')
+  assert.equal(redirected.get('authorization'), null)
+  assert.equal(redirected.get('cookie'), null)
+})
+
+test('redirects cannot extend operator trust to another origin', async t => {
+  const original = 'http://127.0.0.1:8080'
+  const network = t.mock.method(globalThis, 'fetch', async () => Response.redirect('https://127.0.0.1:8081/'))
+  await assert.rejects(fetchResponse(`${original}/`, { trustedOrigin: original }), UpstreamPolicyError)
+  assert.equal(network.mock.callCount(), 1)
+})
+
+test('upstream text reads enforce the limit on decoded response bytes', async t => {
+  const body = new Uint8Array(256 * 1024)
+  let cancelled = false
+  const stream = new ReadableStream<Uint8Array>({
+    pull (controller) { controller.enqueue(body) },
+    cancel () { cancelled = true },
+  })
+  t.mock.method(globalThis, 'fetch', async () => new Response(stream, { headers: { 'content-length': '1024' } }))
+  await assert.rejects(fetchText('https://example.invalid/'), { message: 'Upstream response is too large' })
+  assert.equal(cancelled, true)
 })

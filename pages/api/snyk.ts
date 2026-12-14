@@ -1,4 +1,4 @@
-import { request } from '../../libs/http'
+import { readText, request } from '../../libs/http'
 import { isBadge } from '../../libs/utils'
 import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -23,7 +23,7 @@ async function handler ({ owner, repo, branch, targetFile }: PathArgs) {
   if (targetFile) searchParams.set('targetFile', targetFile)
 
   const resp = await request(badgeUrl, { searchParams })
-  const body = await resp.text()
+  const body = await readText(resp)
   const params = isBadge(resp) && parseBadge(body)
 
   return params || {

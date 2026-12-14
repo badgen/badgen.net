@@ -9,9 +9,9 @@ export function queryGitlab<T = any>(query: string, variables: Record<string, st
     authorization: token ? `Bearer ${token}` : undefined,
   }
   const json = { query, variables }
-  const endpoint =
-    process.env.GITLAB_API_GRAPHQL || 'https://gitlab.com/api/graphql'
-  return requestJson(endpoint, { method: 'POST', json, headers })
+  const trustedOrigin = process.env.GITLAB_API_GRAPHQL
+  const endpoint = trustedOrigin || 'https://gitlab.com/api/graphql'
+  return requestJson(endpoint, { method: 'POST', json, headers, trustedOrigin })
 }
 
 export function restGitlab(path: string): Promise<Response> {
@@ -20,8 +20,9 @@ export function restGitlab(path: string): Promise<Response> {
     accept: 'application/json',
     authorization: token ? `Bearer ${token}` : undefined,
   }
-  const baseUrl = process.env.GITLAB_API || 'https://gitlab.com/api/v4'
-  return request(path, { baseUrl, headers })
+  const trustedOrigin = process.env.GITLAB_API
+  const baseUrl = trustedOrigin || 'https://gitlab.com/api/v4'
+  return request(path, { baseUrl, headers, trustedOrigin })
 }
 
 function pickGitlabToken() {

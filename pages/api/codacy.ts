@@ -1,4 +1,4 @@
-import { request } from '../../libs/http'
+import { readText, request } from '../../libs/http'
 import { isBadge, coverage as cov, coverageColor } from '../../libs/utils'
 import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -39,7 +39,7 @@ async function handler ({ type, projectId, branch }: PathArgs) {
   if (branch) searchParams.set('branch', branch)
   const endpoint = `project/badge/${type}/${projectId}`
   const resp = await request(endpoint, { ...requestOptions, searchParams })
-  const body = await resp.text()
+  const body = await readText(resp)
   const params = isBadge(resp) && parseBadge(body, type)
   return params || {
     subject: 'codacy',

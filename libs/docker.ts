@@ -11,14 +11,15 @@ export async function loadDockerImageConfig(scope: string, name: string, tag?: s
 
 // request image specific DockerHub pull token
 function getDockerAuthToken<T = any>(scope: string, name: string) {
-  const baseUrl = process.env.DOCKER_AUTHENTICATION_API || 'https://auth.docker.io/'
+  const trustedOrigin = process.env.DOCKER_AUTHENTICATION_API
+  const baseUrl = trustedOrigin || 'https://auth.docker.io/'
   const service = 'registry.docker.io'
   const searchParams = {
     service: service,
     scope: `repository:${scope}/${name}:pull`
   }
 
-  const resp = requestJson<T>("token", { baseUrl, searchParams })
+  const resp = requestJson<T>("token", { baseUrl, searchParams, trustedOrigin })
 
   if (! resp) {
     throw new BadgenError({ status: 'unknown image' })
@@ -29,8 +30,9 @@ function getDockerAuthToken<T = any>(scope: string, name: string) {
 
 // query the docker registry api
 function queryDockerRegistry<T = any>(path: string, headers) {
-  const baseUrl = process.env.DOCKER_REGISTRY_API || 'https://registry.hub.docker.com/'
-  return requestJson<T>(path, { baseUrl, headers })
+  const trustedOrigin = process.env.DOCKER_REGISTRY_API
+  const baseUrl = trustedOrigin || 'https://registry.hub.docker.com/'
+  return requestJson<T>(path, { baseUrl, headers, trustedOrigin })
 }
 
 // get fat manifest list and return

@@ -67,9 +67,11 @@ async function handler ({ topic, scope, pkg, tag }: PathArgs) {
 }
 
 async function npmMetadata (pkg: string, ver = 'latest'): Promise<any> {
-  const host = process.env.NPM_REGISTRY || 'https://registry.npmjs.org'
+  const trustedOrigin = process.env.NPM_REGISTRY
+  const host = trustedOrigin || 'https://registry.npmjs.org'
   if (pkg.startsWith('@') || ver !== 'latest') {
     const meta = await requestJson<any>(`${host}/${pkg}`, {
+      trustedOrigin,
       // support querying abbreviated metadata https://github.com/npm/registry/blob/master/docs/responses/package-metadata.md
       headers: {
         accept: 'application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*'
@@ -81,7 +83,7 @@ async function npmMetadata (pkg: string, ver = 'latest'): Promise<any> {
     throw new BadgenError({ status: '404', color: 'grey', code: 404 })
   }
   const endpoint = `${host}/${pkg}/${ver}`
-  return requestJson<any>(endpoint)
+  return requestJson<any>(endpoint, { trustedOrigin })
 
 }
 

@@ -1,4 +1,4 @@
-import { request, requestJson } from '../../libs/http'
+import { readText, request, requestJson } from '../../libs/http'
 import { isBadge, millify } from '../../libs/utils'
 import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -174,7 +174,7 @@ async function handler ({ org, project, definition, branch }: PathArgs) {
   if (branch) searchParams.set('branchName', branch)
   const endpoint = `https://dev.azure.com/${org}/${project}/_apis/build/status/${definition}`
   const resp = await request(endpoint, { searchParams })
-  const body = await resp.text()
+  const body = await readText(resp)
   const params = isBadge(resp) && parseBadge(body)
   return params || {
     subject: 'Azure Pipelines',

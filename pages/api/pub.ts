@@ -1,4 +1,4 @@
-import { request, requestJson } from '../../libs/http'
+import { readText, request, requestJson } from '../../libs/http'
 import { millify, version, versionColor } from '../../libs/utils'
 import { createBadgenHandler, BadgenError, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -139,5 +139,5 @@ async function fetchPage(pkg: string) {
     await resp.body?.cancel()
     throw new BadgenError({ status: 404 })
   }
-  return resp.text()
+  return readText(resp)
 }
