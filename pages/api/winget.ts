@@ -1,4 +1,5 @@
 import { restGithub } from '../../libs/github'
+import { encodePathSegment } from '../../libs/upstream-path'
 import { basename, extname } from 'path'
 import { version, versionColor } from '../../libs/utils'
 import { createBadgenHandler } from '../../libs/create-badgen-handler-next'
@@ -135,8 +136,9 @@ async function handler ({ topic, appId }: PathArgs): Promise<BadgenResponse> {
 }
 
 async function fetchVersions(appId: string): Promise<Version[]> {
-  const appPath = appId.replace(/\./g, '/')
-  const categoryPath = appPath[0].toLowerCase()
+  const parts = appId.split('.')
+  const appPath = parts.map(encodePathSegment).join('/')
+  const categoryPath = encodePathSegment([...parts[0]][0].toLowerCase())
   const files = await restGithub<any[]>(`repos/${WINGET_GITHUB_REPO}/contents/manifests/${categoryPath}/${appPath}`)
   const versions = files.map(file => {
     const name = basename(file.name, extname(file.name))

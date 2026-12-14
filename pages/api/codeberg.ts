@@ -1,6 +1,7 @@
 import { formatDistanceToNow } from 'date-fns/formatDistanceToNow'
 import { createBadgenHandler, PathArgs } from 'libs/create-badgen-handler-next'
 import { restCodeberg } from 'libs/codeberg'
+import { repositoryPath } from 'libs/upstream-path'
 import { millify, version } from 'libs/utils'
 
 export default createBadgenHandler({
@@ -28,12 +29,13 @@ export default createBadgenHandler({
 })
 
 async function handler({ topic, owner, repo, ref }: PathArgs) {
+  const path = repositoryPath(owner, repo)
   switch (topic) {
     case 'stars':
     case 'forks':
     case 'issues': // open-issues in Codeberg/Gitea repo API
     case 'open-issues': {
-      const repoData = await restCodeberg(`repos/${owner}/${repo}`)
+      const repoData = await restCodeberg(path)
       if (topic === 'stars') {
         return {
           subject: 'stars',
@@ -55,7 +57,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'closed-issues': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/issues?state=closed&type=issues&limit=1`, true)
+      const res = await restCodeberg(`${path}/issues`, { state: 'closed', type: 'issues', limit: 1 }, true)
       return {
         subject: 'closed issues',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -63,7 +65,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'prs': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/pulls?state=all&limit=1`, true)
+      const res = await restCodeberg(`${path}/pulls`, { state: 'all', limit: 1 }, true)
       return {
         subject: 'PRs',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -71,7 +73,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'open-prs': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/pulls?state=open&limit=1`, true)
+      const res = await restCodeberg(`${path}/pulls`, { state: 'open', limit: 1 }, true)
       return {
         subject: 'open PRs',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -79,7 +81,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'closed-prs': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/pulls?state=closed&limit=1`, true)
+      const res = await restCodeberg(`${path}/pulls`, { state: 'closed', limit: 1 }, true)
       return {
         subject: 'closed PRs',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -87,7 +89,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'releases': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/releases?limit=1`, true)
+      const res = await restCodeberg(`${path}/releases`, { limit: 1 }, true)
       return {
         subject: 'releases',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -95,7 +97,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'release': {
-      const releases = await restCodeberg(`repos/${owner}/${repo}/releases?limit=1`)
+      const releases = await restCodeberg(`${path}/releases`, { limit: 1 })
       const latest = releases[0]
       return {
         subject: 'release',
@@ -104,7 +106,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'tags': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/tags?limit=1`, true)
+      const res = await restCodeberg(`${path}/tags`, { limit: 1 }, true)
       return {
         subject: 'tags',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -112,7 +114,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'commits': {
-      const res = await restCodeberg(`repos/${owner}/${repo}/commits?limit=1${ref ? `&sha=${ref}` : ''}`, true)
+      const res = await restCodeberg(`${path}/commits`, { limit: 1, sha: ref || undefined }, true)
       return {
         subject: 'commits',
         status: millify(parseInt(res.headers.get('x-total-count') || '0')),
@@ -120,7 +122,7 @@ async function handler({ topic, owner, repo, ref }: PathArgs) {
       }
     }
     case 'last-commit': {
-      const commits = await restCodeberg(`repos/${owner}/${repo}/commits?limit=1${ref ? `&sha=${ref}` : ''}`)
+      const commits = await restCodeberg(`${path}/commits`, { limit: 1, sha: ref || undefined })
       const lastDate = commits.length && new Date(commits[0].commit.committer.date)
       const fromNow = lastDate && formatDistanceToNow(lastDate, { addSuffix: true })
       return {
