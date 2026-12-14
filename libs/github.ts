@@ -15,12 +15,12 @@ export function restGithub<T = any>(path: string, searchParams?: Record<string, 
 }
 
 // request github api (graphql)
-export function queryGithub<T = any>(query) {
+export function queryGithub<T = any>(query: string, variables: Record<string, string>) {
   const headers = {
     authorization: `token ${pickGithubToken()}`,
     accept: 'application/vnd.github.hawkgirl-preview+json'
   }
-  const json = { query }
+  const json = { query, variables }
   const endpoint =
     process.env.GITHUB_API_GRAPHQL || 'https://api.github.com/graphql'
   return requestJson<T>(endpoint, { method: 'POST', json, headers })

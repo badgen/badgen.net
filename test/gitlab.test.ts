@@ -122,7 +122,8 @@ test('GitLab uses one response contract for REST bodies, counts and GraphQL', as
     assert.equal(request.method, 'POST')
     assert.equal(request.url, '/self-hosted/api/graphql')
     assert.equal(request.authorization, undefined)
-    assert.match(JSON.parse(request.body).query, /project\(fullPath:"owner\/repo"\)/)
+    assert.match(JSON.parse(request.body).query, /project\(fullPath: \$fullPath\)/)
+    assert.deepEqual(JSON.parse(request.body).variables, { fullPath: 'owner/repo' })
     assert.match(JSON.parse(request.body).query, /starCount/)
     process.env.GITLAB_TOKENS = ' fixture-token '
     assertBadge(await badge('stars'), 'stars: 42')
@@ -132,6 +133,23 @@ test('GitLab uses one response contract for REST bodies, counts and GraphQL', as
     assert.equal(requests.at(-1)?.authorization, 'Bearer fixture-token')
     body = { data: { project: null } }
     assertBadge(await badge('stars'), 'gitlab: not found')
+  })
+
+  await t.test('GraphQL treats labels as data and keeps upstream errors out of public responses', async () => {
+    const label = 'needs "review"'
+    body = { data: { project: { label: { color: '#f0f' }, issues: { count: 2 } } } }
+    const success = await badge('label-issues', 'group%2Fowner/repo', `${encodeURIComponent(label)}/opened`)
+    assert.equal(success.statusCode, 200)
+    const { query, variables } = JSON.parse(requests.at(-1)!.body)
+    assert.match(query, /issues\(labelName: \$labelNames, state: opened\)/)
+    assert.ok(!query.includes(label))
+    assert.deepEqual(variables, { fullPath: 'group/owner/repo', label, labelNames: [label] })
+
+    body = { errors: [{ message: 'private upstream detail' }] }
+    const error = await badge('stars')
+    assert.equal(error.statusCode, 502)
+    assert.equal(error.getHeader('Error-Message'), 'GitLab GraphQL request failed')
+    assert.doesNotMatch(error.body, /private upstream detail/)
   })
 
   await t.test('REST and GraphQL HTTP errors use the shared error boundary without retrying', async () => {

@@ -3,12 +3,12 @@ import { request, requestJson } from './http'
 const rand = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]
 
 // request gitlab api v4 (graphql)
-export function queryGitlab<T = any>(query: string): Promise<T> {
+export function queryGitlab<T = any>(query: string, variables: Record<string, string | string[]>): Promise<T> {
   const token = pickGitlabToken()
   const headers = {
     authorization: token ? `Bearer ${token}` : undefined,
   }
-  const json = { query }
+  const json = { query, variables }
   const endpoint =
     process.env.GITLAB_API_GRAPHQL || 'https://gitlab.com/api/graphql'
   return requestJson(endpoint, { method: 'POST', json, headers })
