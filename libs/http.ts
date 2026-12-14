@@ -14,6 +14,7 @@ export interface RequestOptions {
   json?: unknown
   redirect?: RequestRedirect
   timeout?: number
+  signal?: AbortSignal
   // Only pass an operator-configured endpoint. Its exact origin may be private.
   trustedOrigin?: string
 }
@@ -50,11 +51,13 @@ export async function request (input: string, options: RequestOptions = {}): Pro
     headers.set('content-type', 'application/json')
   }
 
-  const signal = AbortSignal.timeout(timeout)
+  const deadline = AbortSignal.timeout(timeout)
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
   let method = options.method || 'GET'
   let body = json === undefined ? undefined : JSON.stringify(json)
 
   for (let redirects = 0; ; redirects++) {
+    signal.throwIfAborted()
     const trusted = validateUpstreamUrl(url, trustedOrigin)
     const init = {
       method, headers: new Headers(headers), body, redirect: 'manual' as const, signal,
