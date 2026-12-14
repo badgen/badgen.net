@@ -300,72 +300,57 @@ const makeRepoQuery = (topic, owner, repo, restArgs) => {
     }`
   }
 
+  const variables: Record<string, string> = { owner, repo }
+  let variableDefinitions = '$owner: String!, $repo: String!'
   let queryBody
   switch (topic) {
-    case 'label-issues':
+    case 'label-issues': {
       const { label, states } = restArgs
-      const issueFilter = states ? `(states:[${states.toUpperCase()}])` : ''
-      queryBody = `label(name:"${label}") { color, issues${issueFilter} { totalCount } }`
+      const issueFilter = states === 'open' ? '(states: [OPEN])' : states === 'closed' ? '(states: [CLOSED])' : ''
+      variables.label = label
+      variableDefinitions += ', $label: String!'
+      queryBody = `label(name: $label) { color, issues${issueFilter} { totalCount } }`
       break
+    }
     case 'commits':
+    case 'last-commit': {
+      let branchField = 'defaultBranchRef'
+      if (restArgs.ref) {
+        variables.ref = restArgs.ref
+        variableDefinitions += ', $ref: String!'
+        branchField = 'branch: ref(qualifiedName: $ref)'
+      }
+      const history = topic === 'commits'
+        ? 'history(first: 0) { totalCount }'
+        : 'history(first: 1) { nodes { committedDate } }'
       queryBody = `
-        ${
-          restArgs.ref
-            ? `branch: ref(qualifiedName: "${restArgs.ref}")`
-            : 'defaultBranchRef'
-        } {
-          target {
-            ... on Commit {
-              history(first: 0) {
-                totalCount
-              }
-            }
-          }
+        ${branchField} {
+          target { ... on Commit { ${history} } }
         }
       `
       break
-    case 'last-commit':
-      queryBody = `
-        ${
-          restArgs.ref ? 
-            `branch: ref(qualifiedName: "${restArgs.ref}")` :
-            'defaultBranchRef'
-        } {
-          target {
-            ... on Commit {
-              history(first: 1) {
-                nodes {
-                  committedDate
-                }
-              }
-            }
-          }
-        }
-      `
-      break
+    }
     default:
       queryBody = repoQueryBodies[topic]
   }
 
   if (queryBody) {
     const query = `
-      query {
-        repository(owner:"${owner}", name:"${repo}") {
+      query(${variableDefinitions}) {
+        repository(owner: $owner, name: $repo) {
           ${queryBody}
         }
       }
     `
 
-    return queryGithub(query).then(res => {
-      if (res.errors) {
-        console.error(res.errors)
-        throw new BadgenError({
-          status: res.errors[0].type,
-          message: res.errors[0].message
-        })
-      } else {
-        return res.data!.repository
+    return queryGithub(query, variables).then(res => {
+      if (res.errors?.length) {
+        if (res.errors.every(error => error.type === 'NOT_FOUND')) {
+          throw new BadgenError({ status: 'NOT_FOUND', message: 'GitHub repository not found' })
+        }
+        throw new BadgenError({ status: 'upstream error', code: 502, message: 'GitHub GraphQL request failed' })
       }
+      return res.data?.repository
     })
   }
 }

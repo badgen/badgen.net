@@ -1,6 +1,6 @@
 import millify from 'millify'
 import { formatDistanceToNow } from 'date-fns/formatDistanceToNow'
-import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
+import { BadgenError, createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 import { queryGitlab, restGitlab } from '../../libs/gitlab'
 import { version } from '../../libs/utils'
 
@@ -37,7 +37,7 @@ export default createBadgenHandler({
   handlers: {
     '/gitlab/:topic<stars|forks|issues|open-issues|closed-issues>/:owner/:repo': queryHandler,
     '/gitlab/:topic<mrs|open-mrs|closed-mrs|merged-mrs|branches|releases|release|tags|license|contributors>/:owner/:repo': restHandler,
-    '/gitlab/:topic<label-issues>/:owner/:repo/:label/:state?<open|closed>': queryHandler,
+    '/gitlab/:topic<label-issues>/:owner/:repo/:label/:state?<(?:open|opened|closed)>': queryHandler,
     '/gitlab/:topic<commits|last-commit>/:owner/:repo/:ref?': restHandler,
   },
 })
@@ -175,28 +175,35 @@ const makeQueryCall = async ({ topic, owner, repo, ...restArgs }) => {
     'issues': 'issues{ count }',
   }
 
-  let queryBody
-  switch (topic) {
-    case 'label-issues':
-      const { label, state } = restArgs
-      const stateFilter = state ? `state:${state.toLowerCase()}` : ''
-      queryBody = `
-      issues(labelName:"${label}", ${stateFilter}) { count }
-      label(title: "${label}"){ color }
-      `
-      break
-    default:
-      queryBody = repoQueryBodies[topic]
+  const variables: Record<string, string | string[]> = { fullPath: `${owner}/${repo}` }
+  let variableDefinitions = '$fullPath: ID!'
+  let queryBody = repoQueryBodies[topic]
+  if (topic === 'label-issues') {
+    const { label, state } = restArgs
+    const stateFilter = state === 'open' || state === 'opened'
+      ? ', state: opened'
+      : state === 'closed' ? ', state: closed' : ''
+    variables.label = label
+    variables.labelNames = [label]
+    variableDefinitions += ', $label: String!, $labelNames: [String!]!'
+    queryBody = `
+      issues(labelName: $labelNames${stateFilter}) { count }
+      label(title: $label) { color }
+    `
   }
 
   const query = `
-  query {
-    project(fullPath:"${owner}/${repo}") {
+  query(${variableDefinitions}) {
+    project(fullPath: $fullPath) {
       ${queryBody}
     }
   }
 `
-  return queryGitlab(query).then(res => res.data!.project)
+  const res = await queryGitlab(query, variables)
+  if (res.errors?.length) {
+    throw new BadgenError({ status: 'upstream error', code: 502, message: 'GitLab GraphQL request failed' })
+  }
+  return res.data?.project
 }
 
 const makeRestCall = async ({ topic, owner, repo, ...restArgs }) => {
