@@ -1,6 +1,6 @@
 import { requestText } from '../../libs/http'
 import { version as versionName, versionColor } from '../../libs/utils'
-import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
+import { BadgenError, createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
 const MAVEN_CENTRAL_REPO_URL = 'https://repo1.maven.org/maven2/'
 const JCENTER_REPO_URL = 'https://jcenter.bintray.com/'
@@ -39,7 +39,10 @@ async function mavenRepoHandler ({ repo, group, artifact }: PathArgs) {
 }
 
 async function mavenUrlHandler ({ protocol = 'https:', hostname, pathname }: PathArgs) {
-  const url = protocol.replace(/:?$/, `://${hostname}/${pathname}`)
+  if (protocol !== 'https' && protocol !== 'https:') {
+    throw new BadgenError({ status: 'HTTPS required', code: 400 })
+  }
+  const url = `https://${hostname}/${pathname}`
   const xml = await requestText(url)
   const version = xml.match(/<latest>([^<]+)<\//i)?.[1].trim() ?? 'unknown'
   return {

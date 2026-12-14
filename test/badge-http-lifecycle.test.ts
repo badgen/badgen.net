@@ -116,6 +116,7 @@ test('real upstream HTTP failures, timeout, bad JSON and unexpected errors follo
   const handler = handlerFor(async ({ value }) => {
     if (value === 'unexpected') throw new Error('unexpected')
     return requestJson(`${base}/${value}`, {
+      trustedOrigin: base,
       timeout: value.startsWith('timeout') ? 100 : 1000,
       headers: { authorization: 'Bearer regression-test-secret' }
     })
@@ -274,19 +275,28 @@ test('external icon starts alongside service work, preserves bytes and is option
 test('icon fetch reads actual binary and SVG response bytes and ignores non-images and failures', async t => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00, 0x80])
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>徽章</text></svg>')
-  const upstream = createServer((req, res) => {
-    if (req.url === '/png') res.setHeader('Content-Type', 'image/png')
-    if (req.url === '/svg') res.setHeader('Content-Type', 'image/svg+xml')
-    if (req.url === '/text') res.setHeader('Content-Type', 'text/html')
-    if (req.url === '/error') res.statusCode = 503
-    res.end(req.url === '/svg' ? svg : png)
+  const types = { '/png': 'image/png', '/svg': 'image/svg+xml', '/text': 'text/html' }
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    const type = types[url.pathname]
+    return new Response(url.pathname === '/svg' ? svg : png, {
+      status: url.pathname === '/error' ? 503 : 200,
+      headers: type ? { 'content-type': type } : {},
+    })
   })
-  upstream.listen(0, '127.0.0.1')
-  await once(upstream, 'listening')
-  t.after(() => { upstream.closeAllConnections(); upstream.close() })
-  const address = upstream.address() as { port: number }
-  const base = `http://127.0.0.1:${address.port}`
+  const base = 'https://example.invalid'
   assert.equal(await fetchIcon(`${base}/png`), `data:image/png;base64,${png.toString('base64')}`)
   assert.equal(await fetchIcon(`${base}/svg`), `data:image/svg+xml;base64,${svg.toString('base64')}`)
   for (const path of ['text', 'missing-type', 'error']) assert.equal(await fetchIcon(`${base}/${path}`), undefined)
+})
+
+test('remote icons are omitted when a streamed image exceeds 256 KiB', async t => {
+  let cancelled = false
+  const chunk = new Uint8Array(128 * 1024)
+  const body = new ReadableStream({
+    pull (controller) { controller.enqueue(chunk) },
+    cancel () { cancelled = true },
+  })
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { headers: { 'content-type': 'image/png' } }))
+  assert.equal(await fetchIcon('https://example.invalid/icon.png'), undefined)
+  assert.equal(cancelled, true)
 })

@@ -4,6 +4,7 @@ import { HTTPError } from './http'
 import { serveBadgeNext } from './serve-badge-next'
 import serveDoc from './serve-doc-next'
 import fetchIcon from './fetch-icon'
+import { UpstreamPolicyError } from './public-upstream'
 import sentry from './sentry'
 
 import type { NextApiRequest, NextApiResponse } from 'next'
@@ -106,6 +107,9 @@ function describeError (error: unknown): { code: number, status: string, color: 
   }
   if (error instanceof HTTPError) {
     return { code: 502, status: String(error.status), color: 'grey' }
+  }
+  if (error instanceof UpstreamPolicyError) {
+    return { code: 502, status: 'upstream blocked', color: 'grey' }
   }
   if (error instanceof URIError) {
     return { code: 400, status: 'invalid URI', color: 'grey' }

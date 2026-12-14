@@ -10,8 +10,9 @@ export function restGithub<T = any>(path: string, searchParams?: Record<string, 
     accept: `application/vnd.github+json`,
     'X-GitHub-Api-Version': '2022-11-28',
   }
-  const baseUrl = process.env.GITHUB_API || 'https://api.github.com/'
-  return requestJson<T>(path, { baseUrl, headers, searchParams })
+  const trustedOrigin = process.env.GITHUB_API
+  const baseUrl = trustedOrigin || 'https://api.github.com/'
+  return requestJson<T>(path, { baseUrl, headers, searchParams, trustedOrigin })
 }
 
 // request github api (graphql)
@@ -21,9 +22,9 @@ export function queryGithub<T = any>(query: string, variables: Record<string, st
     accept: 'application/vnd.github.hawkgirl-preview+json'
   }
   const json = { query, variables }
-  const endpoint =
-    process.env.GITHUB_API_GRAPHQL || 'https://api.github.com/graphql'
-  return requestJson<T>(endpoint, { method: 'POST', json, headers })
+  const trustedOrigin = process.env.GITHUB_API_GRAPHQL
+  const endpoint = trustedOrigin || 'https://api.github.com/graphql'
+  return requestJson<T>(endpoint, { method: 'POST', json, headers, trustedOrigin })
 }
 
 function pickGithubToken() {

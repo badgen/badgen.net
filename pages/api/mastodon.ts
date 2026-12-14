@@ -1,4 +1,4 @@
-import { request, requestJson } from '../../libs/http'
+import { readText, request, requestJson } from '../../libs/http'
 import { millify } from '../../libs/utils'
 import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -33,7 +33,7 @@ async function accountHandler({ account }: PathArgs) {
   const isPleroma = /\bPleroma\b/i.test(version)
   if (isPleroma) return userIdHandler({ 'user-id': username, instance })
   const resp = await request(`https://${instance}/@${username}.rss`)
-  const body = await resp.text()
+  const body = await readText(resp)
   const params = isFeed(resp) && parseFeed(body, instance)
   return params || {
     subject: 'mastodon',

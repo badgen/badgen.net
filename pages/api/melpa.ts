@@ -1,4 +1,4 @@
-import { request } from '../../libs/http'
+import { readText, request } from '../../libs/http'
 import { isBadge, version, versionColor } from '../../libs/utils'
 import { createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
 
@@ -15,7 +15,7 @@ export default createBadgenHandler({
 async function handler ({ topic, pkg }: PathArgs) {
   const badgeUrl = `https://melpa.org/packages/${pkg}-badge.svg`
   const resp = await request(badgeUrl)
-  const body = await resp.text()
+  const body = await readText(resp)
   const params = isBadge(resp) && parseBadge(body, topic)
   return params || {
     subject: 'melpa',

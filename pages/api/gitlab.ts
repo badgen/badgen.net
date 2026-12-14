@@ -1,3 +1,4 @@
+import { readJson } from '../../libs/http'
 import millify from 'millify'
 import { formatDistanceToNow } from 'date-fns/formatDistanceToNow'
 import { BadgenError, createBadgenHandler, PathArgs } from '../../libs/create-badgen-handler-next'
@@ -45,7 +46,7 @@ export default createBadgenHandler({
 
 async function restHandler({ topic, owner, repo, ...restArgs }: PathArgs) {
   const response = await makeRestCall({ topic, owner, repo, ...restArgs })
-  const body = await response.json()
+  const body = await readJson(response)
   const { headers } = response
 
   const countSubjects = {

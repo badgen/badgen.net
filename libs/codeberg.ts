@@ -1,4 +1,4 @@
-import { request } from './http'
+import { readJson, request } from './http'
 
 const rand = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]
 type SearchParams = Record<string, string | number | undefined>
@@ -17,7 +17,7 @@ export async function restCodeberg(path: string, searchParams?: SearchParams, fu
     await response.body?.cancel()
     return response
   }
-  return response.json()
+  return readJson(response)
 }
 
 function pickCodebergToken() {

@@ -85,7 +85,7 @@ function fetchMetadata(pkg, namespace = '_') {
 
 function queryWapm<T = any>(query, operationName, variables) {
   const json = { query, operationName, variables }
-  const endpoint =
-    process.env.WAPM_API_GRAPHQL || 'https://registry.wapm.io/graphql'
-  return requestJson<T>(endpoint, { method: 'POST', json })
+  const trustedOrigin = process.env.WAPM_API_GRAPHQL
+  const endpoint = trustedOrigin || 'https://registry.wapm.io/graphql'
+  return requestJson<T>(endpoint, { method: 'POST', json, trustedOrigin })
 }
