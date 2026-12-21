@@ -40,7 +40,7 @@ async function handler ({ topic, id }: PathArgs) {
     case 'users':
       return {
         subject: 'users',
-        status: millify(parseInt(result.users()?.replace(/,/g, '') || '0')),
+        status: millify(result.users() ?? 0),
         color: 'green'
       }
     case 'price':
