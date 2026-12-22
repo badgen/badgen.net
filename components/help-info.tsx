@@ -63,7 +63,10 @@ export default function HomeIntro ({ isFlat = false }) {
 
     <h3 id={'colors'}>Builtin Colors</h3>
     <p>The colors you can use with query param: <code>?color=[colorname]</code></p>
-
+    <p>
+      In addition to the builtin colors below, you can also use any color by its hex value.
+      &nbsp;<a href='/badge/Node.js/v20?color=770000'>e.g.</a>
+    </p>
     { colorExamples() }
 
     <h3 id={'icons'}>Builtin Icons</h3>
