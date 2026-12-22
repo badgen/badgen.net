@@ -116,11 +116,11 @@
 1. Create a https endpoint with [RunKit][runkit-href] / [Vercel][vercel-href]
 or any platform, which returns a JSON in this format:
 
-   ```
+   ```json
    {
-       subject: 'hello',
-       status: 'world',
-       color: 'blue'
+       "subject": "hello",
+       "status": "world",
+       "color": "blue"
    }
    ```
 
